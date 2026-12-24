@@ -1,0 +1,42 @@
+{
+  "name": "qa-automation-framework",
+  "version": "1.0.0",
+  "description": "Playwright + TypeScript QA automation framework using the Page Object Model",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:unit": "playwright test --project=unit",
+    "test:headed": "playwright test --headed",
+    "test:debug": "playwright test --debug",
+    "test:chromium": "playwright test --project=chromium",
+    "test:firefox": "playwright test --project=firefox",
+    "test:webkit": "playwright test --project=webkit",
+    "codegen": "playwright codegen",
+    "report": "playwright show-report",
+    "lint": "eslint . --format ./scripts/eslint-short-paths.js",
+    "lint:fix": "eslint . --fix --format ./scripts/eslint-short-paths.js",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "record": "tsx src/cli/record.ts",
+    "convert": "tsx src/cli/convert.ts",
+    "dedup": "tsx src/cli/dedup.ts",
+    "review": "tsx src/cli/review.ts",
+    "heal": "tsx src/cli/heal.ts",
+    "flaky": "tsx src/cli/flaky.ts",
+    "flow": "tsx src/cli/flow.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.9.0",
+    "@playwright/test": "^1.47.0",
+    "@types/node": "^22.5.0",
+    "eslint": "^9.9.0",
+    "eslint-config-prettier": "^9.1.0",
+    "eslint-plugin-playwright": "^1.6.2",
+    "dotenv": "^16.4.5",
+    "prettier": "^3.3.3",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.4",
+    "typescript-eslint": "^8.2.0"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "defaults": {
+    "env": "qa",
+    "user": "admin"
+  },
+  "environments": {
+    "qa": {
+      "baseUrl": "<YOUR_BASE_URL>"
+    }
+  },
+  "users": {
+    "admin": {
+      "username": "<YOUR_USERNAME>",
+      "password": "<YOUR_PASSWORD>"
+    },
+    "eventhub": {
+      "username": "<YOUR_EVENTHUB_EMAIL>",
+      "password": "<YOUR_EVENTHUB_PASSWORD>"
+    }
+  }
+}
