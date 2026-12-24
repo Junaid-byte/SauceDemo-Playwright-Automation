@@ -1,0 +1,8 @@
+{
+  "inventory.html": "Inventory",
+  "inventory-item.html": "ProductDetail",
+  "cart.html": "Cart",
+  "checkout-step-one.html": "CheckoutInformation",
+  "checkout-step-two.html": "CheckoutOverview",
+  "checkout-complete.html": "CheckoutComplete"
+}

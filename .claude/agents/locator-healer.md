@@ -28,7 +28,7 @@ open. When a rule changes, change it here and in the code together.
 | LH-002 | Healed during the run but not written (pending, conflict, rolled back) | Warning |
 | LH-003 | AMBIGUOUS, SUGGESTED, RETRY_SKIPPED_UNSAFE | **NEEDS_MANUAL_REVIEW**, with the ranked candidates; nothing is changed |
 | LH-004 | UNRESOLVED, RETRY_FAILED | **FAILED**; nothing is changed |
-| LH-005 | The failure is not a locator problem | Info; if it recurs intermittently, `npm run flaky -- --spec <spec>` classifies it and the `flaky-healer` agent owns the fix |
+| LH-005 | The failure is not a locator problem | Info; if it recurs intermittently, `npm run flaky -- --spec <spec>` classifies it and the fix is made by hand |
 
 With no locator failure the agent is reported as NOT TRIGGERED. It never guesses: whatever the engine
 could not verify stays open for a person, who can follow the procedure below.

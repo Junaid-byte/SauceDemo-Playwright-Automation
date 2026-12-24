@@ -43,12 +43,11 @@ async function createLoginPage(page: Page, site: string | undefined): Promise<Si
 // authenticated, so login is never part of what gets recorded.
 //
 // Reuses the existing LoginPage POM rather than a generic form-filler, since that page object is
-// this project's actual login implementation. If a session for this (environment, user) is
-// already cached on disk, it's reused as-is — no fresh login runs on every Record & Play call.
+// this project's actual login implementation. Logs in afresh, in an empty browser, on every call and
+// overwrites the file: a storageState holds the app's localStorage as well as the login, so reusing
+// one would carry whatever an earlier recording left behind (a filled cart) into the next.
 export async function ensureAuthSession(params: EnsureAuthSessionParams): Promise<string> {
   const storagePath = authStatePath(params.environment, params.userProfile);
-  if (await exists(storagePath)) return storagePath;
-
   await ensureDir(authStateDir());
   const browser = await chromium.launch();
   try {

@@ -23,6 +23,11 @@ export interface RunFlowParams {
   // in flow.ts from local.config.json before codegen ran). Passed straight through to convert so
   // the generated spec's mandatory login block embeds the real account used to record it.
   recordedCredentials?: TestCredentials;
+  /**
+   * Called once the files are on disk, before the dedup gate. The gate throws when it blocks, so
+   * anything that must be reported either way belongs here, not after runFlow returns.
+   */
+  onGenerated?: (record: RecordFlowResult, convert: ConvertRecordingResult) => void;
 }
 
 // Narrows RunReport's generic stage list to the concrete per-stage result types, so callers can
@@ -72,6 +77,8 @@ export async function runFlow(params: RunFlowParams): Promise<FlowRunReport> {
       recordedCredentials: params.recordedCredentials,
     }),
   );
+
+  params.onGenerated?.(record.result, convert.result);
 
   await queueGenerationReview({
     caseSlug: params.caseSlug,

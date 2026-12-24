@@ -9,8 +9,8 @@ import type { FlakyClass, Owner, RiskFinding, RootCause } from './types';
 
 // The flaky layer's report: one entry per test, in plain language, with the fields a person needs —
 // executions, results, classification, root cause, files modified, fix applied, other affected tests,
-// regression results and final status — and nothing about tokens or internals. Written as JSON (the
-// flaky-healer agent's input: each OPEN entry owned by flaky-healer is a work order) and Markdown.
+// regression results and final status — and nothing about tokens or internals. Written as JSON (each
+// OPEN entry owned by manual-fix is a cause to fix by hand) and Markdown.
 
 export type FinalStatus =
   | 'STABLE'
@@ -164,10 +164,10 @@ export function printReport(
   log(
     `\nReport: ${path.relative(root, reportPath).split(path.sep).join('/')} · local only, no AI calls`,
   );
-  if (report.entries.some((e) => e.owner === 'flaky-healer' && e.finalStatus === 'OPEN')) {
+  if (report.entries.some((e) => e.owner === 'manual-fix' && e.finalStatus === 'OPEN')) {
     log(
-      'To fix the OPEN entries owned by flaky-healer, ask Claude Code to run the flaky-healer agent on ' +
-        '.automation/flaky/reports/latest.json (it uses your Claude Code session; nothing here starts it).',
+      'The OPEN entries owned by manual-fix need a fix by hand: start from the evidence above, then ' +
+        'confirm it with `npm run flaky -- --verify --spec <path>`.',
     );
   }
 }
@@ -263,7 +263,7 @@ export async function writeHealerReport(
   return path.posix.join('.automation', 'locator-healer', 'reports', `${id}.md`);
 }
 
-/** What to do next, as a command or an agent to ask for. */
+/** What to do next: a command, an agent to ask for, or a fix to make by hand. */
 export function nextStepFor(
   entry: Pick<FlakyEntry, 'classification' | 'owner' | 'spec' | 'finalStatus'>,
   healerReport?: string,
@@ -281,7 +281,7 @@ export function nextStepFor(
         '`'
       );
     case 'STILL_FLAKY':
-      return 'the fix did not hold: ask Claude Code to run the flaky-healer agent again on .automation/flaky/reports/latest.json';
+      return `the fix did not hold: revise it from the evidence, then \`npm run flaky -- --verify --spec ${spec}\``;
     default:
       break;
   }
@@ -299,8 +299,8 @@ export function nextStepFor(
       return healerReport
         ? `npm run heal -- --spec ${spec} (or ask Claude Code to run the locator-healer agent on ${healerReport})`
         : `npm run heal -- --spec ${spec}`;
-    case 'flaky-healer':
-      return 'ask Claude Code to run the flaky-healer agent on .automation/flaky/reports/latest.json';
+    case 'manual-fix':
+      return `fix the root cause by hand, then \`npm run flaky -- --verify --spec ${spec}\``;
     case 'person':
       return 'a person: check the failure evidence (error-context.md) — not something to heal automatically';
     default:

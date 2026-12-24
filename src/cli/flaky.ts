@@ -18,11 +18,11 @@ import { FlakyBlockedError, analyzeHistory, detect, preflight, verify } from '..
 //   npm run flaky -- --preflight <file>...          read-only: may these files be edited now?
 //   npm run flaky -- --report                       print the latest flaky report
 //
-// flow and convert start the --case detection themselves after generating a test (once per recording,
-// src/flaky/after-recording.ts; QA_FLAKY_AUTO=off turns that off).
+// Run by hand: flow and convert do not start it. QA_FLAKY_AUTO=on makes them start the --case
+// detection after generating a test (once per recording, src/flaky/after-recording.ts).
 //
-// Local and deterministic: Playwright and tsc only, no AI calls. Code fixes for what the report hands
-// to `flaky-healer` are made by that Claude Code agent, and only when a person asks for it.
+// Local and deterministic: Playwright and tsc only, no AI calls. What the report
+// marks `manual-fix` is fixed by hand and then confirmed with --verify.
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({

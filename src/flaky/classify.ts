@@ -123,7 +123,7 @@ function ownerOf(rootCause: RootCause): Owner {
     case 'SYNC':
     case 'ISOLATION':
     case 'TEST_DATA':
-      return 'flaky-healer';
+      return 'manual-fix';
     case 'LOCATOR':
       return 'locator-healer';
     case 'NONE':

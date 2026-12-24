@@ -13,9 +13,9 @@
       "username": "<YOUR_USERNAME>",
       "password": "<YOUR_PASSWORD>"
     },
-    "eventhub": {
-      "username": "<YOUR_EVENTHUB_EMAIL>",
-      "password": "<YOUR_EVENTHUB_PASSWORD>"
+    "saucedemo-user": {
+      "username": "<YOUR_SAUCEDEMO_USERNAME>",
+      "password": "<YOUR_SAUCEDEMO_PASSWORD>"
     }
   }
 }

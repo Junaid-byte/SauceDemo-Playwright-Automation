@@ -70,11 +70,6 @@ project's POM architecture.
 When another agent reports duplication, evaluate the recommendation according to the established POM
 architecture before applying structural changes.
 
-One carve-out: `flaky-healer` may add synchronization inside existing component methods and add
-opt-in (never `auto`) fixtures or small `src/utils/` helpers to fix a verified flaky-test cause, under
-its shared-change protocol (every affected test reviewed and re-verified). New pages, components or
-architectural patterns remain your call.
-
 ## Responsibilities
 
 - Record a browser flow with Playwright Codegen via `npm run record -- --case "<case>"`, letting the user drive the browser.

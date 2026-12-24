@@ -120,8 +120,11 @@ export type RootCause =
   | 'UNKNOWN'
   | 'NONE';
 
-/** Who acts on a classification. Exactly one owner per test, so two agents never pick up one cause. */
-export type Owner = 'none' | 'person' | 'locator-healer' | 'flaky-healer';
+/**
+ * Who acts on a classification; exactly one owner per test. `manual-fix` is a flaky cause to fix by
+ * hand; `person` is a failure to investigate that may not be flaky at all.
+ */
+export type Owner = 'none' | 'person' | 'locator-healer' | 'manual-fix';
 
 /** Static evidence about one test (see scan.ts). */
 export interface RiskFinding {

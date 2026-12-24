@@ -13,7 +13,8 @@ import { flakyDir, reportsDir } from './history';
 import { printReport, type FlakyReport } from './report';
 import { FlakyBlockedError, detect } from './runner';
 
-// The automatic flaky check: what starts the detection of `npm run flaky -- --case "<case>"` once a
+// The automatic flaky check, OFF unless QA_FLAKY_AUTO=on: flaky checks are started by hand with
+// `npm run flaky`. When it is turned on, this is what starts the detection of `npm run flaky -- --case "<case>"` once a
 // test case has been recorded and generated. flow and convert, the two commands that write a spec,
 // call it in two steps around the review:
 //
@@ -25,7 +26,7 @@ import { FlakyBlockedError, detect } from './runner';
 // The bare `npm run flaky` would say nothing here: it classifies history, and a new test has none.
 //
 // It is the same local detection, with no second implementation: Playwright only, no AI, no code
-// changes. Fixing what it finds is still the flaky-healer agent's job, on a person's request.
+// changes. Fixing what it finds is a manual step.
 //
 // One check per recording: .automation/flaky/recordings/<case>.json remembers which recording was
 // queued and whether its check finished. Converting the same recording again starts nothing; one that
@@ -35,7 +36,7 @@ import { FlakyBlockedError, detect } from './runner';
 /** Shorter than the runner's own limit: nobody asked for this run, so it must not hold a terminal. */
 const PHASE_TIMEOUT_MS = 10 * 60 * 1000;
 
-const OFF = /^(0|off|false|no|disabled?)$/i;
+const ON = /^(1|on|true|yes|enabled?)$/i;
 
 type Log = (line: string) => void;
 
@@ -72,8 +73,9 @@ export interface FlakyCheckOptions {
   detect?: typeof detect;
 }
 
+/** Opt-in: unset, or anything but an explicit "on", means no flaky check starts by itself. */
 export function autoFlakyDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return OFF.test((env.QA_FLAKY_AUTO ?? '').trim());
+  return !ON.test((env.QA_FLAKY_AUTO ?? '').trim());
 }
 
 function checkFile(root: string, caseSlug: string): string {
@@ -153,9 +155,10 @@ export async function dispatchFlakyCheck(
   check: FlakyCheckOutcome,
   options: FlakyCheckOptions = {},
 ): Promise<void> {
+  if (autoFlakyDisabled()) return;
   const log = options.log ?? console.log;
   if (!check.queued) {
-    log(`\n[flaky-healer] Not run: ${check.reason}.`);
+    log(`\n[flaky-check] Not run: ${check.reason}.`);
     return;
   }
   if (reviewMode() === 'background') {
@@ -164,7 +167,7 @@ export async function dispatchFlakyCheck(
     const review = await readReviewManifest(check.caseSlug, dir).catch(() => undefined);
     if (review?.runner && review.runner.pid !== process.pid && runnerAlive(review)) {
       log(
-        `\n[flaky-healer] Queued: the background worker (pid ${review.runner.pid}) runs it after the ` +
+        `\n[flaky-check] Queued: the background worker (pid ${review.runner.pid}) runs it after the ` +
           'playback. Result: npm run flaky -- --report',
       );
       return;
@@ -178,13 +181,15 @@ export async function runQueuedFlakyCheck(
   caseSlug: string,
   options: FlakyCheckOptions = {},
 ): Promise<void> {
+  // Also here, for the background worker: a check left pending earlier must not start by itself.
+  if (autoFlakyDisabled()) return;
   const { root = automationRoot(), log = console.log } = options;
   const check = await readCheck(root, caseSlug);
   if (check?.status !== 'pending') return;
   const retry = `Run it yourself any time: ${manualCommand(check.caseTitle)}`;
   const startedAt = Date.now();
   log(
-    `\n[flaky-healer] Started automatically for "${check.caseTitle}": repeating ${check.spec} in ` +
+    `\n[flaky-check] Started automatically for "${check.caseTitle}": repeating ${check.spec} in ` +
       'Chromium (local, no AI). The test case is already saved, so Ctrl+C is safe.',
   );
   try {
@@ -212,19 +217,19 @@ export async function runQueuedFlakyCheck(
         result,
       });
     }
-    log(`[flaky-healer] Completed in ${formatDuration(Date.now() - startedAt)}: ${result}`);
+    log(`[flaky-check] Completed in ${formatDuration(Date.now() - startedAt)}: ${result}`);
   } catch (error) {
     log(
       error instanceof FlakyBlockedError
-        ? `[flaky-healer] Not run: ${messageOf(error)}`
-        : `[flaky-healer] ERROR: ${messageOf(error)}`,
+        ? `[flaky-check] Not run: ${messageOf(error)}`
+        : `[flaky-check] ERROR: ${messageOf(error)}`,
     );
     log(`The recorded test case is saved and was not changed. ${retry}`);
   }
 }
 
 /**
- * Every detection replaces reports/latest.json, the flaky-healer agent's input. When that still holds
+ * Every detection replaces reports/latest.json, the list of causes to fix. When that still holds
  * OPEN work for other specs, says where it stays, so an automatic run never hides it.
  */
 async function openWorkOrders(root: string, spec: string): Promise<string | undefined> {
@@ -233,7 +238,7 @@ async function openWorkOrders(root: string, spec: string): Promise<string | unde
       path.join(reportsDir(flakyDir(root)), 'latest.json'),
     );
     const open = latest.entries.filter(
-      (e) => e.owner === 'flaky-healer' && e.finalStatus === 'OPEN' && e.spec !== spec,
+      (e) => e.owner === 'manual-fix' && e.finalStatus === 'OPEN' && e.spec !== spec,
     );
     if (open.length === 0) return undefined;
     const specs = [...new Set(open.map((e) => e.spec))].join(', ');

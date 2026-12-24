@@ -9,7 +9,9 @@ recording a flow, debugging, and troubleshooting.
 Every case is three files, and the imports run one way only:
 
 ```text
-tests/<slug>/<slug>.spec.ts   →   src/pom/pages/<slug>.page.ts   →   src/pom/components/<slug>.component.ts
+tests/<case>/<case>.spec.ts
+  →  src/pom/pages/saucedemo/<case>.page.ts
+    →  src/pom/components/saucedemo/<screen>.component.ts
 ```
 
 - The **component** holds one screen's locators and intent-named methods, is named after that
@@ -17,91 +19,113 @@ tests/<slug>/<slug>.spec.ts   →   src/pom/pages/<slug>.page.ts   →   src/pom
   imports a page object**.
 - The **page object** holds no locators. It extends nothing, constructs the component(s) for the
   screens its flow visits, and exposes one workflow method per case.
+- Each website has its own folder. This project tests Sauce Demo, so its files live in `saucedemo/`.
 - The **spec** imports and constructs its case page object — plus `LoginPage` when it needs the
   login block, and nothing else from `src/pom/`.
 
 ## Adding a new Component
 
-1. Create a class under `src/pom/components/` that extends `BaseComponent`
+1. Create a class under `src/pom/components/saucedemo/` that extends `BaseComponent`
    (`src/pom/components/base.component.ts`).
 2. Declare locators as readonly `Locator` properties, built once in the constructor.
 3. Name public methods for **user intent**, not raw actions — a test should never call
    `.click()`/`.fill()` directly on a locator it owns.
 4. Locator priority (matches what Playwright Codegen itself prefers): `getByRole` >
    `getByLabel` > `getByPlaceholder` > `getByText` > `getByTestId`. Avoid CSS/XPath unless
-   there's genuinely no better option.
+   there's genuinely no better option. On Sauce Demo, the site's own `[data-test="..."]` attributes are
+   stable test ids; Codegen records them and they are fine to use.
 5. Give every locator and every method a JSDoc block. Locators take the fixed sentence
    `Returns the locator helper for <words> Locator.`, where `<words>` is the property name split on
    camelCase boundaries with each word's original casing kept (`saveButton` → `save Button`).
    Methods describe what they actually do, not their own name. `src/core/doc-comments.ts` is what
    the generator uses to produce these — reuse it rather than inventing a second format.
 
-Example, following the pattern in `src/pom/components/playwright-home.component.ts`:
+Example, a simplified version of `src/pom/components/saucedemo/checkout-information.component.ts`:
 
 ```ts
 import type { Locator, Page } from '@playwright/test';
-import { BaseComponent } from './base.component.js';
+import { BaseComponent } from '../base.component.js';
 
-export class ProfileComponent extends BaseComponent {
+export class CheckoutInformationComponent extends BaseComponent {
   /**
-   * Returns the locator helper for display Name Input Locator.
+   * Returns the locator helper for first Name Input Locator.
    */
-  readonly displayNameInput: Locator;
-
-  /**
-   * Returns the locator helper for timezone Select Locator.
-   */
-  readonly timezoneSelect: Locator;
+  readonly firstNameInput: Locator;
 
   /**
-   * Returns the locator helper for save Button Locator.
+   * Returns the locator helper for last Name Input Locator.
    */
-  readonly saveButton: Locator;
+  readonly lastNameInput: Locator;
+
+  /**
+   * Returns the locator helper for postal Code Input Locator.
+   */
+  readonly postalCodeInput: Locator;
+
+  /**
+   * Returns the locator helper for continue Button Locator.
+   */
+  readonly continueButton: Locator;
 
   constructor(page: Page) {
     super(page);
-    this.displayNameInput = page.getByLabel('Display name');
-    this.timezoneSelect = page.getByLabel('Timezone');
-    this.saveButton = page.getByRole('button', { name: 'Save changes' });
+    this.firstNameInput = page.locator('[data-test="firstName"]');
+    this.lastNameInput = page.locator('[data-test="lastName"]');
+    this.postalCodeInput = page.locator('[data-test="postalCode"]');
+    this.continueButton = page.locator('[data-test="continue"]');
   }
 
   /**
-   * Fills display Name Input, selects an option in timezone Select, then clicks save Button.
+   * Fills first Name Input, last Name Input and postal Code Input, then clicks continue Button.
    */
-  async updateProfile(displayName: string, timezone: string): Promise<void> {
-    await this.displayNameInput.fill(displayName);
-    await this.timezoneSelect.selectOption(timezone);
-    await this.saveButton.click();
+  async submitDetails(firstName: string, lastName: string, postalCode: string): Promise<void> {
+    await this.firstNameInput.fill(firstName);
+    await this.lastNameInput.fill(lastName);
+    await this.postalCodeInput.fill(postalCode);
+    await this.continueButton.click();
   }
 }
 ```
 
-> Login is the one you never write: `src/pom/components/login.component.ts` owns the login
-> selectors and `src/pom/pages/login.page.ts` is the thin wrapper every generated test reuses.
+> Login is the one you never write: `src/pom/components/saucedemo/login.component.ts` owns the login
+> selectors and `src/pom/pages/saucedemo/login.page.ts` is the thin wrapper every generated test reuses.
 > Extend those rather than adding a second login component or page object.
 
 ## Adding the case Page Object
 
-Once the component exists, add `src/pom/pages/<kebab-case-title>.page.ts`. It extends nothing,
-takes a `Page`, constructs the component, and exposes one workflow method:
+Once the component exists, add `src/pom/pages/saucedemo/<kebab-case-title>.page.ts`. It extends
+nothing, takes a `Page`, constructs the component for each screen the flow visits, and exposes one
+workflow method. This one starts on the products page, after login:
 
 ```ts
 import type { Page } from '@playwright/test';
-import { ProfileComponent } from '../components/profile.component.js';
+import { CartComponent } from '../../components/saucedemo/cart.component.js';
+import { CheckoutInformationComponent } from '../../components/saucedemo/checkout-information.component.js';
+import { InventoryComponent } from '../../components/saucedemo/inventory.component.js';
 
-export class ProfilePage {
-  private readonly profileComponent: ProfileComponent;
+export class SubmitCheckoutInformationPage {
+  private readonly inventoryComponent: InventoryComponent;
+  private readonly cartComponent: CartComponent;
+  private readonly checkoutInformationComponent: CheckoutInformationComponent;
 
   constructor(page: Page) {
-    this.profileComponent = new ProfileComponent(page);
+    this.inventoryComponent = new InventoryComponent(page);
+    this.cartComponent = new CartComponent(page);
+    this.checkoutInformationComponent = new CheckoutInformationComponent(page);
   }
 
   /**
-   * Runs the recorded "Profile" workflow end to end against ProfileComponent.
+   * Adds a product to the cart, starts the checkout and submits the customer's details.
    */
-  async profile(displayName: string, timezone: string): Promise<void> {
-    await this.profileComponent.open();
-    await this.profileComponent.updateProfile(displayName, timezone);
+  async submitCheckoutInformation(
+    firstName: string,
+    lastName: string,
+    postalCode: string,
+  ): Promise<void> {
+    await this.inventoryComponent.dataTestAddToCartSauceLabsBackpack();
+    await this.inventoryComponent.dataTestShoppingCartLink();
+    await this.cartComponent.dataTestCheckout();
+    await this.checkoutInformationComponent.submitDetails(firstName, lastName, postalCode);
   }
 }
 ```
@@ -115,44 +139,52 @@ export class ProfilePage {
   object itself with `new XPage(page)`, so there is exactly one way to obtain it.
 - Import the page object for the case under test. A spec that imports only `LoginPage` while
   testing something else is a defect — `LoginPage` is for the login block alone.
-- Put specs under `tests/<case-slug>/<case-slug>.spec.ts` (see `tests/example/`).
+- Put specs under `tests/<case-slug>/<case-slug>.spec.ts` (see `tests/verify-successful-logout/`).
+- **Choose the site.** `test.use({ site: 'saucedemo' })` makes `testBaseUrl` the Sauce Demo URL from
+  `src/pom/sites.json`, and the `@saucedemo` tag lets `--grep @saucedemo` select the test.
 - **Log in first.** Every authenticated test opens `LoginPage` and logs in before its business
   flow, using `testBaseUrl` and a `testCredentials` constant built from the exact account used to
   record the flow.
 
 ```ts
 import { test } from '../../src/fixtures/components.fixture.js';
-import { LoginPage } from '../../src/pom/pages/login.page.js';
-import { UserViewsProductPage } from '../../src/pom/pages/user-views-product.page.js';
+import { LoginPage } from '../../src/pom/pages/saucedemo/login.page.js';
+import { SubmitCheckoutInformationPage } from '../../src/pom/pages/saucedemo/submit-checkout-information.page.js';
 
 const testCredentials = {
-  username: 'mary@yopmail.com',
-  password: 'User@123',
+  username: 'standard_user',
+  password: 'secret_sauce',
 } as const;
 
-test.describe('User Views Product', () => {
-  test('User Views Product', async ({ page, testBaseUrl }) => {
+test.use({ site: 'saucedemo' });
+
+test.describe('Submit Checkout Information', () => {
+  test('Submit Checkout Information @saucedemo', async ({ page, testBaseUrl }) => {
     const loginPage = new LoginPage(page);
     await loginPage.open(testBaseUrl);
     await loginPage.login(testCredentials.username, testCredentials.password);
+    await loginPage.waitForDashboard();
 
-    const userViewsProductPage = new UserViewsProductPage(page);
-    await userViewsProductPage.userViewsProduct();
+    const submitCheckoutInformationPage = new SubmitCheckoutInformationPage(page);
+    await submitCheckoutInformationPage.submitCheckoutInformation('Test', 'User', '12345');
   });
 });
 ```
 
+A finished test also asserts its outcome, here that the checkout overview is shown. Put that assertion
+in the component and call it from the workflow.
+
 `testCredentials` is a literal, not a placeholder: for a `flow`-recorded authenticated case it's
 the `--user <profile>`'s username/password from `local.config.json`; for a case whose recorded flow
 fills a login form itself, it's the exact typed value. Only fall back to destructuring the
-`testCredentials` fixture (`src/fixtures/base.fixture.ts`, resolves `QA_USER`/`QA_PASSWORD` or
-`local.config.json` at run time) when neither is known.
+`testCredentials` fixture (`src/fixtures/base.fixture.ts`, resolves `QA_SAUCEDEMO_USER`/`QA_SAUCEDEMO_PASSWORD`
+or the `saucedemo-user` profile in `local.config.json` at run time) when neither is known.
 
-Login selectors live in `src/pom/components/login.component.ts` and nowhere else — a spec never
+Login selectors belong in `src/pom/components/saucedemo/login.component.ts` — a spec never
 fills a username field itself, and there is never a second login component or page object.
 
-**Unauthenticated tests** — login page validation, forgot password, sign up, public registration,
-a public landing page — skip the login block entirely and are tagged `@unauthenticated`, so the
+**Unauthenticated tests** — cases that start on the login page, such as `Login with Invalid
+Credentials` and `Login with locked-out User` — skip the login block entirely and are tagged `@unauthenticated`, so the
 public suite stays selectable. Authenticated tests carry no tag of their own; `--grep-invert
 @unauthenticated` selects them. Generate them with `--unauthenticated` (alias `--public`); see the
 CLI section below. Being
@@ -174,8 +206,7 @@ core purchase/checkout path, primary create-and-save flow).
 
 Do **not** apply it to a specific filter, a sort order, a field validation, one report's export, an
 edge case or a UI detail — not even when that test is valuable, automated, recently recorded, or
-part of a major module. `User Filters Price Range of Products` is a product-filtering workflow, not
-a smoke test.
+part of a major module. `Verify Product Sorting Functionality` is a sorting check, not a smoke test.
 
 **If it's unclear whether a test qualifies, leave it untagged.** An untagged test still runs in the
 full suite; a wrongly tagged one dilutes the smoke suite for everybody.
@@ -183,7 +214,7 @@ full suite; a wrongly tagged one dilutes the smoke suite for everybody.
 Tag with Playwright's native tag option, not the test title:
 
 ```ts
-test('User can log in successfully', { tag: '@smoke' }, async ({ page }) => {
+test('Login with Valid Credentials @saucedemo', { tag: '@smoke' }, async ({ page }) => {
   // ...
 });
 ```
@@ -196,12 +227,12 @@ passing, and don't add one while editing a test for some other reason.
 The scripted path — no Claude session needed. One command records and generates everything:
 
 ```bash
-npm run flow -- --case "Sign Up User Flow" --url "https://example.com/register"
+npm run flow -- --case "Verify Cart Badge Count" --site saucedemo
 ```
 
 Perform the flow in the browser that opens, then close the window. You get a component
-(`src/pom/components/`), its case page object (`src/pom/pages/`), and a spec
-under `tests/<case-slug>/`.
+(`src/pom/components/saucedemo/`), its case page object (`src/pom/pages/saucedemo/`), and a spec under
+`tests/<case-slug>/`.
 
 Stages can also run separately, all keyed off the same `--case` value:
 
@@ -212,8 +243,9 @@ Stages can also run separately, all keyed off the same `--case` value:
 | `npm run dedup`   | Flags duplicate locators/methods; `--force` to override        |
 | `npm run review`  | Review status; resumes or re-runs review agents (see below)    |
 
-Useful flags: `--site <name>` (record another website from `src/pom/sites.json`; see "Testing more
-than one website" in the README), `--url` (defaults to `BASE_URL`), `--recording-path` / `--model-path` to target a
+Useful flags: `--site saucedemo` (record on Sauce Demo; sites are listed in `src/pom/sites.json`, see
+"Testing more than one website" in the README), `--url` (defaults to the site's URL, or `BASE_URL`
+without `--site`), `--recording-path` / `--model-path` to target a
 specific artifact instead of the latest, `--force` to accept reviewed dedup findings, `--overwrite`
 to rebuild a case whose page object or spec was edited since it was generated, and
 `--unauthenticated` (alias `--public`) for flows that must run logged out.
@@ -223,11 +255,11 @@ reused, where the login account comes from) are information only.
 
 `--unauthenticated` is accepted by `record`, `convert` and `flow`. On `flow` it also skips the
 headless pre-login, so no credentials are needed at all. Without it, the generated spec logs in
-before the recorded flow and is generated **untagged**; with it, the login block is omitted and the
-test is tagged `@unauthenticated`:
+before the recorded flow and is tagged only with its site (`@saucedemo`); with it, the login block is
+omitted and the test is also tagged `@unauthenticated`:
 
 ```bash
-npm run flow -- --case "Forgot Password" --unauthenticated
+npm run flow -- --case "Login With Empty Fields" --site saucedemo --unauthenticated
 npx playwright test --grep @unauthenticated         # public suite
 npx playwright test --grep-invert @unauthenticated  # authenticated suite
 npx playwright test --grep @smoke                   # smoke suite (tagged by hand — see above)
@@ -235,9 +267,9 @@ npx playwright test --grep @smoke                   # smoke suite (tagged by han
 
 Notes and current limits:
 
-- **Record one page per recording, starting at that page's URL.** Navigation methods are split
-  at `page.goto()` calls, so clicking an in-app link mid-recording (SPA route change, no reload)
-  keeps everything in that case's one component.
+- **One recording can cover several screens.** Each change of URL starts a new screen, and its locators
+  go to that screen's component, for example `/cart.html` to `CartComponent`. Screen names are mapped
+  in `src/pom/screens.saucedemo.json`; see "Screens are detected from the URL" in the README.
 - The generated spec deliberately contains **no assertions** — just a
   `// TODO(pom-architect):` marker. The assertions the recording made live in the page object's
   workflow. The local `assertion-architect` agent checks them and never invents one: a test that
@@ -261,8 +293,7 @@ Notes and current limits:
 You never invoke the review agents yourself, and they never call a model. Each `convert`/`flow` run
 reviews the case it generated with five agents written in TypeScript (`src/agents/`): rules over the
 TypeScript AST, the dedup report, and the DOM evidence of a real playback. There are no Claude Code
-sub-agents, no Claude CLI, no Anthropic or OpenAI API, and no other paid service. A review costs no
-tokens.
+sub-agents, no Claude CLI, and no Anthropic or OpenAI API calls.
 
 | Order | Agent                 | Runs                                  | Rule IDs        |
 | ----- | --------------------- | ------------------------------------- | --------------- |
@@ -303,45 +334,44 @@ The command waits for the playback (about as long as one spec run) so that it ca
 summary. `QA_REVIEW_MODE=background` hands the playback to a detached worker instead: the static
 agents still run and print first, and `npm run review -- --status` shows the playback when it is done.
 
-**Example**, from a real `convert` run in a copy of this project (Test Case 7's recording; the
-individual finding lines under each agent are left out here):
+**Example**, from the review of this project's `Login with locked-out User` test (the individual
+finding lines under each agent are left out here):
 
 ```text
 ========== TEST AUTOMATION AGENTS SUMMARY ==========
 
-Case: Local Agents Smoke Three
+Case: Login with locked-out User
 
 [import-guardian] Completed (PASS)
 Findings: 0
 Fixed: 0
 Blocking: 0
-Duration: 405ms
+Duration: 408ms
 Execution: Local
 
 [pom-architect] Completed (WARNING)
-Findings: 13
+Findings: 3
 Fixed: 0
 Blocking: 0
-Duration: 387ms
+Duration: 394ms
 Execution: Local
 
 [dedup-guardian] Completed (PASS)
-Findings: 2
+Findings: 14
 Fixed: 0
 Blocking: 0
-Duration: 349ms
+Duration: 292ms
 Execution: Local
 
 [assertion-architect] Completed (PASS)
-Findings: 6
+Findings: 4
 Fixed: 0
 Blocking: 0
-Duration: 20ms
+Duration: 36ms
 Execution: Local
 
 [locator-healer] NOT TRIGGERED
 Reason: No locator failure detected.
-Duration: 14s
 
 ============== FINAL SUMMARY ==============
 
@@ -351,8 +381,6 @@ Total findings: 21
 Issues fixed: 0
 Blocking issues: 0
 Files modified by agents: none
-Playback: passed (tests/local-agents-smoke-three/local-agents-smoke-three.spec.ts, chromium, 14s)
-Agent run time: 15s
 
 Execution mode: LOCAL
 External AI/API calls: NONE
@@ -379,9 +407,9 @@ printed as a fixed line.
 ```bash
 npm run review --status                                 # every case (npm's spelling of the flag)
 npm run review -- --status                              # the same
-npm run review -- --status --case "Sign Up User Flow"   # one case, with the full summary
-npm run review -- --case "Sign Up User Flow" --wait     # re-run what failed or never finished, and wait
-npm run review -- --case "Sign Up User Flow"            # the same; with QA_REVIEW_MODE=background the playback runs in the worker
+npm run review -- --status --case "Verify Successful Logout"   # one case, with the full summary
+npm run review -- --case "Verify Successful Logout" --wait     # re-run what failed or never finished, and wait
+npm run review -- --case "Verify Successful Logout"            # the same; with QA_REVIEW_MODE=background the playback runs in the worker
 ```
 
 `--status` is read-only. It reads the review files and prints them. It runs no agent, starts no
@@ -423,15 +451,6 @@ For troubleshooting:
 - `dedup-acknowledged.json` lists duplicates that an earlier review judged acceptable. They are
   reported as such and not raised again until their code changes.
 
-### Historical AI usage
-
-Reviews recorded before this change were run by Claude agents. Their files keep the model, tokens and
-cost exactly as recorded, and `npm run review -- --status` still shows them, labelled
-`Claude (historical)`, with a total of the recorded cost. Stages recorded by the old session hook carry
-no usage and are shown as `usage not recorded`. Before a new generation replaces one of these files,
-the file is copied byte for byte to `.automation/reviews/history/<case>.<time>.review.json`. The old
-`<case>.<agent>.log` files are left in place.
-
 The agents edit the generated page object, component or spec, so re-recording a reviewed case stops
 until you add `--overwrite` (which discards their edits to its page object and spec).
 
@@ -442,7 +461,7 @@ renamed, a class restyled, a label changed, or a duplicate element appeared), th
 intended element in the live page, verifies a replacement locator, retries the action once if that is
 safe, and writes the repair to the one locator line in the component. It runs inside every Playwright
 run through an automatic fixture in `src/fixtures/base.fixture.ts`. It is local and deterministic:
-**no AI, no API key and no cost**.
+**no AI and no API key**.
 
 **What it heals.** It heals only failures of actions (`click`, `fill`, `press`, `check`, `selectOption`,
 `hover` and so on) called inside `src/pom`, where the locator matches no element or more than one
@@ -538,105 +557,13 @@ A locator left as NEEDS_MANUAL_REVIEW or FAILED needs a person. The healing repo
 and the evidence. `.claude/agents/locator-healer.md` describes how to repair one by hand, and a Claude
 Code session can follow it if you ask; the pipeline never does.
 
-## Flaky tests (detection and healing)
-
-A flaky test passes and fails on the same code. Detection, classification, verification and reporting
-are local and deterministic (`src/flaky/`): no AI, no API cost, nothing added per test. Fixing the
-cause needs judgement, so it is the `flaky-healer` agent's job, and that agent only runs when you ask
-a Claude Code session for it.
-
-**Passive tracking.** Every browser test run appends each attempt (status, retry, repeat, worker,
-error signature and category, what the locator healer did) to `.automation/flaky/history.jsonl`.
-Cost: under a second per run. `QA_FLAKY_TRACKING=off` turns it off. After a local run it prints a
-short hint when a test failed this run but passed before on the same code (or failed, then passed on
-retry), naming the `npm run flaky -- --spec` command to confirm it. A first failure with no earlier
-pass, or an environment failure (app down), gets no hint. It never re-runs anything or starts an
-agent. On CI it prints one line when a test failed and then passed on retry.
-
-**After a recording (automatic).** `flow` and `convert` start the `--case` detection below themselves,
-as their last step: after the files are written and the review and its playback have finished
-(`src/flaky/after-recording.ts`). `[flaky-healer]` lines say when it starts, completes, is not run or
-hits an error.
-- It never starts when the recording or the generation fails or is cancelled, when the dedup gate blocks
-  `flow`, or when the browser was closed before any step. `npm run record` alone writes no test, so the
-  check comes with `convert`.
-- Once per recording: `.automation/flaky/recordings/<case>.json` remembers it. A check that was blocked,
-  failed or interrupted is still owed and runs with the next `convert` of that recording.
-- Any test that changes server state is capped at 5 repeats, even with an account of its own.
-- It cannot fail the command or change the test: errors are printed, with the command to run it later.
-  Each phase stops after 10 minutes.
-- With `QA_REVIEW_MODE=background`, the worker runs it after the playback; read the result with
-  `npm run flaky -- --report`.
-- `QA_FLAKY_AUTO=off` turns it off. It detects and classifies only; it never starts the agent.
-
-| Command | What it does |
-| --- | --- |
-| `npm run flaky` | Classify the recorded history. Runs no tests |
-| `npm run flaky -- --spec <path>` (or `--case "<case>"`) | Detect: 10 isolated repeats, `--workers=1 --retries=0`, Chromium; more runs only if exactly one failed |
-| `… --parallel` | Also run the spec next to the specs that share its account (`--workers=3`) |
-| `… --test "<Describe › title>" --repeat 20 --project firefox` | Narrow or widen the detection |
-| `npm run flaky -- --verify --spec <path> --note "…"` | After a fix: tsc, the affected specs once, then 10–30 repeats (95% confidence) |
-| `npm run flaky -- --preflight <file>…` | Read-only: may these files be edited now? |
-| `npm run flaky -- --report` | Print `.automation/flaky/reports/latest.md` |
-
-**Classifications.** A single failure is never called flaky. Environment failures (connection refused,
-HTTP 5xx, browser crash) don't count against a test. Evidence only counts runs of the test's current
-code: a hash of the spec, its page objects and the component members it drives.
-
-| Class | Meaning | Owner |
-| --- | --- | --- |
-| `FLAKY_INTERMITTENT` | Fails some isolated runs (timing, race, async content) | flaky-healer |
-| `FLAKY_PARALLEL` | Clean alone, fails next to specs sharing its account or state | flaky-healer |
-| `STATE_DEPENDENT` | Passes the first runs, then always fails: each run breaks the next one's state | flaky-healer |
-| `SUSPECTED_FLAKY` | Mixed results in ordinary runs, or passed on a CI retry: confirm with `--spec` | — |
-| `LOCATOR_DRIFT` | Passes only because the runtime healer swapped a locator | locator-healer |
-| `CONSISTENT_FAILURE` | Fails every run: broken test or application change, not flaky | person / locator-healer |
-| `ENVIRONMENT` | Mostly infrastructure failures: re-run later | person |
-| `STABLE` / `INSUFFICIENT_EVIDENCE` | 10+ clean runs / not enough runs yet | — |
-
-Static evidence for the test under investigation (not a project-wide lint):
-
-| Rule | Meaning |
-| --- | --- |
-| FT-001 | A hardcoded account that other specs also use |
-| FT-002 | Fixed "unique" data in a create or register flow |
-| FT-003 | An expected value that depends on server state |
-| FT-004 | A navigation straight after a state-changing step, with no wait in between |
-| FT-005 | A positional locator on the failing step |
-
-Findings the review agents already stored (AA-003/005/008, PA-007) are reused, not detected again.
-
-**Safety.**
-- Detection runs with `QA_LOCATOR_HEALER=report`, so it never writes the POM.
-- It holds the Playwright-run lock for the whole session, so review agents wait.
-- It refuses to start while another test run, the review worker or an active review touches the same
-  files.
-- A spec that changes server state (orders, cart, registration) with a shared account is capped at 5
-  repeats; pass `--allow-mutating` to run more.
-
-**Fixing, in order, one agent at a time.**
-1. **locator-healer** for LOCATOR causes (`npm run heal -- --spec …`).
-2. **flaky-healer** for SYNC, ISOLATION, TEST_DATA and STATE causes: ask Claude Code to "run the flaky
-   healer". It may make shared fixes after reviewing every affected test; see
-   `.claude/agents/flaky-healer.md`.
-3. **assertion-architect** if an expected value really must change.
-4. **pom-architect** or **dedup-guardian** for anything escalated to them.
-
-Every fix ends with `--verify`. Only `FIXED_VERIFIED` counts as fixed:
-- `STILL_FLAKY`: the test failed again.
-- `REGRESSION`: a spec that passed before now fails.
-- `PRE_EXISTING`: a spec in the regression set was already failing before the fix, so it isn't blamed
-  on it.
-
-Results are appended to `.automation/flaky/fixes.jsonl`.
-
 ## Recording a flow with the pom-architect agent
 
 For a new flow, prefer the `pom-architect` agent (`.claude/agents/pom-architect.md`) over writing
 selectors by hand:
 
-1. Give Claude the test case name (e.g. `--case "Sign Up User Flow"`).
-2. It runs `npm run record -- --case "..."` — you perform the flow in the browser that opens, then
+1. Give Claude the test case name (e.g. `--case "Verify Cart Badge Count"`) and the site (`--site saucedemo`).
+2. It runs `npm run record -- --case "..." --site saucedemo` — you perform the flow in the browser that opens, then
    close the window to finish recording.
 3. Claude reads the recording, reuses or scaffolds a component, groups the raw actions into
    intent-named methods, writes the case page object that drives it, and writes a spec.
@@ -647,15 +574,17 @@ or `npm run codegen -- <url>` if you just want to eyeball selectors and adapt th
 
 ## Running and debugging tests
 
-| Command                                                     | Purpose                                          |
-| ----------------------------------------------------------- | ------------------------------------------------ |
-| `npm test`                                                  | Run everything headless, all browsers            |
-| `npm run test:headed`                                       | Run with a visible browser                       |
-| `npm run test:debug`                                        | Run with the Playwright Inspector (step through) |
-| `npx playwright test tests/example/playwright-home.spec.ts` | Run one file                                     |
-| `npx playwright test -g "has the correct title"`            | Run tests matching a name                        |
-| `npx playwright show-trace <trace.zip>`                     | Open the trace viewer for a failed run           |
-| `npm run report`                                            | Open the last HTML report                        |
+| Command | Purpose |
+| --- | --- |
+| `npm test` | Run everything headless, all browsers |
+| `npm run test:chromium` | Run everything in Chromium only (faster) |
+| `npm run test:headed` | Run with a visible browser |
+| `npm run test:debug` | Run with the Playwright Inspector (step through) |
+| `npx playwright test tests/verify-successful-logout/verify-successful-logout.spec.ts` | Run one file |
+| `npx playwright test -g "Verify Successful Logout"` | Run tests matching a name |
+| `npx playwright test --grep @saucedemo` | Run every Sauce Demo test |
+| `npx playwright show-trace <trace.zip>` | Open the trace viewer for a failed run |
+| `npm run report` | Open the last HTML report |
 
 ## Linting and formatting
 
@@ -665,11 +594,14 @@ or `npm run codegen -- <url>` if you just want to eyeball selectors and adapt th
 
 ## Environment configuration
 
-- Copy `.env.example` to `.env` and set `BASE_URL`.
-- `src/utils/env.ts`'s `getBaseUrl()` and `playwright.config.ts`'s `use.baseURL` both read
-  `process.env.BASE_URL`, defaulting to `https://playwright.dev` if unset.
-- To point the framework at a real application, change `BASE_URL` and replace/extend the sample
-  `PlaywrightHomePage` with page objects for that app.
+- **Sauce Demo needs no `.env`.** Its URL and account profile are in `src/pom/sites.json`. To run the
+  tests against another copy of the site, set `QA_SAUCEDEMO_BASE_URL`; `testBaseUrl` then uses it. Page
+  objects that open the login page themselves keep the recorded URL.
+- **Accounts for recording** go in `local.config.json`: copy `local.config.example.json` and fill in the
+  `saucedemo-user` profile. The file is gitignored.
+- `BASE_URL` applies only to the default site, which has no page objects in this project. It is read by
+  `playwright.config.ts` and `src/utils/env.ts`, and defaults to `https://playwright.dev`.
+- To add another website, see "Testing more than one website" in the README.
 
 ## CI
 
@@ -680,9 +612,6 @@ test` on every push/PR to `main`. The HTML report is uploaded as a build artifac
 ## Troubleshooting
 
 - **"Executable doesn't exist" / browser errors** — run `npx playwright install --with-deps`.
-- **Flaky test** — run `npm run flaky -- --spec <path>`. It repeats the test under controlled
-  conditions, classifies the failure and its root cause, and keeps the trace and `error-context.md`
-  of each failing run. See "Flaky tests (detection and healing)".
 - **An import not resolving** — this repo uses plain relative imports (no path aliases). Every
   import must be a relative path ending `.js` (never a bare specifier, never a literal `.ts`
   extension — the source file is `.ts`, but `.js` is what resolves to it under this project's

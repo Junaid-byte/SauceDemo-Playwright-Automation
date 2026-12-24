@@ -58,8 +58,8 @@ import {
 } from './scan';
 import type { AttemptRecord, Phase, RunRecord } from './types';
 
-// Active flaky detection and fix verification — started by `npm run flaky`, and once per recording by
-// flow and convert (after-recording.ts); never by a test run or the review agents. Each phase is one
+// Active flaky detection and fix verification — started by `npm run flaky` (and by flow and
+// convert only with QA_FLAKY_AUTO=on, after-recording.ts); never by a test run or the review agents. Each phase is one
 // Playwright child process:
 //
 //   node node_modules/@playwright/test/cli.js test --test-list <file> --project=<p> --retries=0
@@ -107,7 +107,7 @@ interface CommonOptions {
 // ---------------------------------------------------------------------------------------------
 // Guards
 
-/** Everything that must not run alongside a flaky session (or a flaky-healer edit) on `files`. */
+/** Everything that must not run alongside a flaky session (or a flaky-test fix) on `files`. */
 export async function blockers(root: string, files: string[]): Promise<string[]> {
   const out: string[] = [];
   const run = await activePlaywrightRun(root).catch(() => undefined);
@@ -129,7 +129,7 @@ export async function blockers(root: string, files: string[]): Promise<string[]>
   return out;
 }
 
-/** Read-only: may these files be edited now? The flaky-healer agent runs this before every edit. */
+/** Read-only: may these files be edited now? Run it before editing a flaky test's files. */
 export async function preflight(
   root: string,
   files: string[],
@@ -321,11 +321,11 @@ function statusFor(cls: Classification, contaminated: boolean): FinalStatus {
     case 'STABLE':
       return 'STABLE';
     case 'CONSISTENT_FAILURE':
-      return cls.owner === 'locator-healer' || cls.owner === 'flaky-healer'
+      return cls.owner === 'locator-healer' || cls.owner === 'manual-fix'
         ? 'HANDED_OFF'
         : 'NOT_FLAKY';
     case 'LOCATOR_DRIFT':
-      return cls.owner === 'flaky-healer' ? 'OPEN' : 'HANDED_OFF';
+      return cls.owner === 'manual-fix' ? 'OPEN' : 'HANDED_OFF';
     case 'FLAKY_INTERMITTENT':
     case 'FLAKY_PARALLEL':
     case 'STATE_DEPENDENT':

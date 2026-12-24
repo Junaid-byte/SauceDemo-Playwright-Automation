@@ -1,6 +1,6 @@
 {
-  "eventhub": {
-    "baseUrl": "https://eventhub.rahulshettyacademy.com/",
-    "user": "eventhub"
+  "saucedemo": {
+    "baseUrl": "https://www.saucedemo.com/",
+    "user": "saucedemo-user"
   }
 }

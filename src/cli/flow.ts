@@ -1,6 +1,7 @@
 import { parseFlowArgs } from '../core/args.js';
 import { ensureAuthSession } from '../core/auth-session.js';
 import { loadRuntimeContext } from '../core/config-loader.js';
+import type { ConvertRecordingResult } from '../core/converter.js';
 import { DeduplicationError } from '../core/dedup.js';
 import {
   loadLocalConfig,
@@ -10,10 +11,28 @@ import {
 import { toSlug } from '../core/naming.js';
 import { runFlow } from '../core/orchestrator.js';
 import { toRepoRelative } from '../core/paths.js';
+import type { RecordFlowResult } from '../core/recorder.js';
 import { caseSlugFromDedupReportPath } from '../core/review-queue.js';
 import { dispatchReview } from '../core/review-runner.js';
 import { resolveRequestedSite, siteEnv } from '../core/sites.js';
 import { dispatchFlakyCheck, queueFlakyCheck } from '../flaky/after-recording.js';
+
+/** Printed before the dedup gate runs, so a blocked case still lists the files it wrote. */
+function printGenerated(record: RecordFlowResult, convert: ConvertRecordingResult): void {
+  // Paths are printed repo-root-relative so the editor's terminal treats them as clickable links.
+  // Absolute paths break link detection here because the repo lives under a directory whose name
+  // contains a space ("QA-Automation Framework Project"), and the terminal stops the link at it.
+  console.log(`\nRecorded  ${toRepoRelative(record.recordingPath)}`);
+  console.log(`Screens   ${record.screenBoundaries + 1} (screen changes marked in the recording)`);
+  for (const warning of record.warnings) console.warn(`\n  warning: ${warning}`);
+  console.log(`Model     ${toRepoRelative(convert.modelPath)}`);
+  console.log('\nGenerated:');
+  for (const file of convert.generatedFiles)
+    console.log(`  [${file.status}] ${toRepoRelative(file.filePath)}`);
+  if (convert.notes.length > 0) console.log('');
+  for (const note of convert.notes) console.log(note);
+  for (const warning of convert.warnings) console.warn(`\n  warning: ${warning}`);
+}
 
 async function main(): Promise<void> {
   const options = parseFlowArgs();
@@ -80,32 +99,18 @@ async function main(): Promise<void> {
     recordedCredentials: userProfile
       ? { username: userProfile.username, password: userProfile.password }
       : undefined,
+    onGenerated: printGenerated,
   });
 
   const [record, convert, dedup] = report.stages;
-
-  // Paths are printed repo-root-relative so the editor's terminal treats them as clickable links.
-  // Absolute paths break link detection here because the repo lives under a directory whose name
-  // contains a space ("QA-Automation Framework Project"), and the terminal stops the link at it.
-  console.log(`\nRecorded  ${toRepoRelative(record.result.recordingPath)}`);
-  console.log(
-    `Screens   ${record.result.screenBoundaries + 1} (screen changes marked in the recording)`,
-  );
-  for (const warning of record.result.warnings) console.warn(`\n  warning: ${warning}`);
-  console.log(`Model     ${toRepoRelative(convert.result.modelPath)}`);
-  console.log('\nGenerated:');
-  for (const file of convert.result.generatedFiles)
-    console.log(`  [${file.status}] ${toRepoRelative(file.filePath)}`);
-  if (convert.result.notes.length > 0) console.log('');
-  for (const note of convert.result.notes) console.log(note);
-  for (const warning of convert.result.warnings) console.warn(`\n  warning: ${warning}`);
 
   console.log(
     `\nDedup     ${dedup.result.report.findings.length} finding(s) -> ${toRepoRelative(
       dedup.result.reportPath,
     )}`,
   );
-  // The recording is saved and its spec written: the only point the automatic flaky check starts from.
+  // The recording is saved and its spec written: the only point the automatic flaky check (off unless
+  // QA_FLAKY_AUTO=on) starts from.
   const flakyCheck = await queueFlakyCheck({
     caseSlug: report.caseSlug,
     caseTitle: options.case,
@@ -132,7 +137,6 @@ main().catch(async (error: unknown) => {
       '\nThe POM files and spec were still generated. Re-run with --force to accept these findings.',
     );
     await dispatchReview(caseSlugFromDedupReportPath(error.reportPath));
-    console.error('\n[flaky-healer] Not run: the dedup gate blocked this case.');
   } else {
     console.error(error instanceof Error ? error.message : String(error));
   }

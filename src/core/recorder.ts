@@ -121,7 +121,7 @@ type RecordingContext = BrowserContext & {
 
 /**
  * The same recording session `playwright codegen` gives — same browser, same Inspector, same
- * `--load-storage`/`--save-storage` behaviour, the same file written to `outPath` — run in this
+ * `--load-storage` behaviour, the same file written to `outPath` — run in this
  * process so the recorder's events can be observed. Codegen writes no line for a navigation an
  * action caused, so this keeps a journal of every recorded action and the URL of the page it ran on,
  * from which navigation-journal.ts writes the screen boundaries back into the recording.
@@ -159,16 +159,14 @@ async function runInProcessRecorder(
     const urlOf = (page: Page): string | undefined =>
       page === tracked.mainPage ? page.url() : undefined;
 
-    // Ends the session the way the CLI does: when the last page closes, save the session state (the
-    // CLI's --save-storage, which keeps the cached login fresh) and close the browser.
+    // Ends the session the way the CLI does: when the last page closes, close the browser. The
+    // session state is deliberately not saved back: it would carry what this recording left in the
+    // app (a filled cart) into the next one.
     const finished = new Promise<void>((resolve) => {
       let closing = false;
       const finish = async (): Promise<void> => {
         if (closing) return;
         closing = true;
-        if (storageStatePath) {
-          await context.storageState({ path: storageStatePath }).catch(() => undefined);
-        }
         await browser.close().catch(() => undefined);
       };
       context.on('page', (page) => {
@@ -183,7 +181,6 @@ async function runInProcessRecorder(
       language: 'playwright-test',
       launchOptions,
       contextOptions,
-      saveStorage: storageStatePath,
       mode: 'recording',
       handleSIGINT: false,
     };
@@ -225,11 +222,9 @@ async function runInProcessRecorder(
 
 function runCodegen(url: string, outPath: string, storageStatePath?: string): Promise<void> {
   const args = [playwrightCliPath(), 'codegen', url, '--target', 'playwright-test', '-o', outPath];
-  // Loading and saving the same file means a recording session starts already authenticated and
-  // keeps the cached session fresh, without ever recording a login step (or its credentials).
-  if (storageStatePath) {
-    args.push(`--load-storage=${storageStatePath}`, `--save-storage=${storageStatePath}`);
-  }
+  // Loaded but never saved back, so a recording starts already authenticated without leaving its own
+  // app state behind for the next one (see auth-session.ts).
+  if (storageStatePath) args.push(`--load-storage=${storageStatePath}`);
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, args, { stdio: 'inherit' });
     child.on('error', reject);
